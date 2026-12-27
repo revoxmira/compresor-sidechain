@@ -86,6 +86,12 @@
   .filebox b{font-size:14px}
   .filebox p{margin:2px 0 8px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
   .filebox input{width:100%;font-size:13px;color:var(--muted)}
+  .filebtn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:12px;
+    border-radius:10px;background:linear-gradient(180deg,#c75b06,var(--accent2));color:var(--accent-ink);
+    font-weight:700;font-size:16px;cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent}
+  .filebtn:active{transform:translateY(1px)}
+  .filebox input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .files-help{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px}
 
   .transport{display:flex;gap:10px;align-items:stretch;margin:18px 0 4px;flex-wrap:wrap}
   #playBtn{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:700;font-size:17px;
@@ -193,13 +199,16 @@
         <div class="filebox">
           <b>1 · Pista principal</b>
           <p id="mainFileName">La que se agacha: música, pad, base…</p>
-          <input type="file" id="mainFile" accept="audio/*" aria-label="Archivo de la pista principal">
+          <label class="filebtn" for="mainFile">📁 Elegir de mi biblioteca</label>
+          <input type="file" id="mainFile" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.wave,.aif,.aiff,.flac,.ogg,.opus,.caf,.mp4,.mov,.m4v" aria-label="Archivo de la pista principal">
         </div>
         <div class="filebox">
           <b>2 · Señal llave</b>
           <p id="keyFileName">La que manda: voz, bombo, locución…</p>
-          <input type="file" id="keyFile" accept="audio/*" aria-label="Archivo de la señal llave">
+          <label class="filebtn" for="keyFile">📁 Elegir de mi biblioteca</label>
+          <input type="file" id="keyFile" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.wave,.aif,.aiff,.flac,.ogg,.opus,.caf,.mp4,.mov,.m4v" aria-label="Archivo de la señal llave">
         </div>
+        <p class="files-help">En el iPhone puedes elegir desde Archivos, iCloud o tu biblioteca de fotos/vídeos (se usa su audio). Las canciones protegidas de Apple Music no se pueden cargar: usa un MP3, M4A o WAV tuyo.</p>
       </div>
 
       <div class="transport">
@@ -754,18 +763,40 @@ function startVoiceLoop(){
 function stopVoiceLoop(){ if (voiceTimer){ clearTimeout(voiceTimer); voiceTimer = null; } }
 
 /* archivos del usuario */
+function readFileBuffer(file){
+  if (file.arrayBuffer) return file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsArrayBuffer(file);
+  });
+}
+function decodeBuffer(data){
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const ok = b => { if (!done){ done = true; resolve(b); } };
+    const ko = e => { if (!done){ done = true; reject(e); } };
+    try {
+      const p = ctx.decodeAudioData(data, ok, ko);
+      if (p && p.then) p.then(ok, ko);
+    } catch (e){ ko(e); }
+  });
+}
 async function loadFile(input, which){
   const file = input.files && input.files[0];
+  input.value = ""; // permite volver a elegir el mismo archivo
   if (!file) return;
+  setMsg("Cargando «" + file.name + "»…");
   if (!await ensureCtx()) return;
   try {
-    const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+    const buf = await decodeBuffer(await readFileBuffer(file));
     if (which === "main"){ mainBuffer = buf; $("mainFileName").textContent = file.name + " · " + buf.duration.toFixed(1).replace(".",",") + " s en bucle"; }
     else { keyBuffer = buf; $("keyFileName").textContent = file.name + " · " + buf.duration.toFixed(1).replace(".",",") + " s en bucle"; }
     setMsg("Archivo cargado: " + file.name + (playing ? "" : ". Toca Reproducir."));
     if (playing && mode === "archivos") restartSources();
   } catch (e){
-    setMsg("No he podido leer ese archivo. Prueba con WAV, MP3, M4A u OGG.");
+    setMsg("No he podido leer «" + file.name + "». Prueba con un MP3, M4A o WAV tuyo (las canciones de Apple Music están protegidas).");
   }
 }
 $("mainFile").addEventListener("change", e => loadFile(e.target, "main"));
