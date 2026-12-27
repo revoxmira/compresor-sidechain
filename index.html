@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Compresor sidechain · panchomira</title>
+<meta name="description" content="Compresor sidechain en tiempo real: bombo que agacha el pad, voz que agacha la música, tus archivos y tu micrófono, todo en tu dispositivo.">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#171713">
+<style>
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.75rem}
+  body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  :root{
+    --bg:#e9e7e1; --panel:#f4f2ec; --card:#e2dfd6; --card2:#dedbd1;
+    --ink:#171713; --muted:#5d5a52; --line:#c9c5b9;
+    --accent:#b45309; --accent2:#92400e; --accent-ink:#fff7ed;
+    --lcd:#101110; --lcd-ink:#d6d3c8; --amber:#f5b301; --green:#4ade80; --red:#f87171;
+    --track:#c7c3b6; --thumb:#fbfaf6; --shadow:0 18px 45px rgba(40,35,20,.14);
+    --chip:#efede6;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#141412; --panel:#1d1d1a; --card:#262622; --card2:#2b2b26;
+      --ink:#f2f0e8; --muted:#a8a499; --line:#3a3a34;
+      --accent:#d97706; --accent2:#b45309; --accent-ink:#fff7ed;
+      --lcd:#090a09; --lcd-ink:#d6d3c8;
+      --track:#45453e; --thumb:#f5f3ea; --shadow:0 18px 45px rgba(0,0,0,.45);
+      --chip:#24241f;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Avenir Next",Avenir,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    line-height:1.5}
+  main{max-width:880px;margin:0 auto;padding:18px 14px 56px}
+  .tool{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+  .strip{background:#111211;color:#e8e5da;display:flex;align-items:center;gap:10px;
+    padding:10px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none;box-shadow:0 0 8px var(--green)}
+  .strip b{letter-spacing:.02em}
+  .strip .hint{margin-left:auto;color:#a9a69b;text-align:right}
+  @media(max-width:560px){.strip .hint{display:none}}
+  .inner{padding:26px 22px 24px}
+  @media(max-width:560px){.inner{padding:20px 14px 18px}}
+  h1{margin:0;text-align:center;font-size:clamp(30px,6vw,44px);letter-spacing:-.02em;line-height:1.08}
+  .sub{margin:10px auto 20px;text-align:center;color:var(--muted);max-width:560px;font-size:17px}
+  .sub code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--card);padding:1px 6px;border-radius:6px;color:var(--ink)}
+
+  .lcd{background:var(--lcd);color:var(--lcd-ink);border-radius:12px;padding:14px 16px 12px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .lcd-top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;font-size:13px;letter-spacing:.06em}
+  .lcd-top .name{color:var(--amber);font-weight:700}
+  .lcd-top .tech{color:#9c998e}
+  .lcd-top .state{margin-left:auto;color:var(--green);font-weight:700}
+  .lcd-top .state.on{color:var(--amber)}
+  .lcd-msg{margin-top:6px;font-size:14px;color:#c9c6ba;min-height:1.4em}
+  .meters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:12px}
+  @media(max-width:560px){.meters{grid-template-columns:1fr;gap:8px}}
+  .meter label{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.08em;color:#9c998e;text-transform:uppercase}
+  .meter label output{color:var(--lcd-ink);font-size:12px}
+  .bar{height:9px;background:#26271f;border-radius:99px;overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#65a30d,#f5b301 72%,#ef4444);transition:width .05s linear}
+  .bar.gr i{background:linear-gradient(90deg,#f5b301,#ef4444)}
+  canvas#scope{width:100%;height:92px;display:block;margin-top:14px;background:#0b0c0b;border:1px solid #26271f;border-radius:10px}
+  .scope-legend{display:flex;gap:18px;font-size:11px;color:#9c998e;margin-top:6px;letter-spacing:.04em;flex-wrap:wrap}
+  .scope-legend b{font-weight:600}
+  .k-key{color:var(--amber)} .k-gr{color:var(--red)}
+
+  .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0 6px}
+  @media(max-width:640px){.modes{grid-template-columns:1fr 1fr}}
+  .mode{appearance:none;border:1px solid var(--line);background:var(--chip);color:var(--ink);
+    border-radius:12px;padding:10px 8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;line-height:1.25}
+  .mode small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+  .mode[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .mode[aria-pressed="true"] small{color:var(--line)}
+  .mode-note{color:var(--muted);font-size:14px;margin:8px 2px 0;min-height:1.4em}
+
+  .files{display:none;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .files.show{display:grid}
+  @media(max-width:560px){.files{grid-template-columns:1fr}}
+  .filebox{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px}
+  .filebox b{font-size:14px}
+  .filebox p{margin:2px 0 8px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+  .filebox input{width:100%;font-size:13px;color:var(--muted)}
+
+  .transport{display:flex;gap:10px;align-items:stretch;margin:18px 0 4px;flex-wrap:wrap}
+  #playBtn{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:700;font-size:17px;
+    background:linear-gradient(180deg,#c75b06,var(--accent2));color:var(--accent-ink);
+    border-radius:12px;padding:13px 34px;min-height:52px;box-shadow:0 6px 16px rgba(146,64,14,.35)}
+  #playBtn:active{transform:translateY(1px)}
+  .ghost{appearance:none;cursor:pointer;font:inherit;font-weight:600;font-size:15px;
+    background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 18px;min-height:52px}
+  .ghost[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+  #recBtn.recording{background:#991b1b;color:#fff;border-color:#991b1b}
+  .vol{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:13px;color:var(--muted);font-weight:600}
+  .vol input{width:120px}
+
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 2px;align-items:center}
+  .presets span{font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+  .chip{appearance:none;cursor:pointer;font:inherit;font-size:14px;font-weight:600;min-height:40px;
+    background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:8px 15px}
+  .chip:active{background:var(--card2)}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border-radius:14px;padding:16px 18px 8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  .ctl{margin-bottom:14px}
+  .ctl .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .ctl label{font-weight:600;font-size:15px}
+  .ctl output{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--muted);white-space:nowrap}
+  .ctl .help{font-size:12.5px;color:var(--muted);margin-top:1px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:transparent;cursor:pointer;margin:0}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:var(--track)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:7px;
+    background:var(--thumb);border:1px solid rgba(0,0,0,.25);box-shadow:0 2px 6px rgba(0,0,0,.25);margin-top:-9px}
+  input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:var(--track)}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:7px;background:var(--thumb);border:1px solid rgba(0,0,0,.25)}
+
+  .toggles{background:var(--card);border-radius:14px;margin-top:12px;padding:8px 18px;
+    display:flex;gap:8px 30px;flex-wrap:wrap}
+  .switch{display:flex;align-items:center;gap:11px;font-weight:600;font-size:15px;cursor:pointer;min-height:52px;padding:4px 0}
+  .switch input{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:99px;flex:none;
+    background:var(--track);position:relative;cursor:pointer;transition:background .15s;margin:0}
+  .switch input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;
+    background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.3);transition:left .15s}
+  .switch input:checked{background:#171713}
+  @media(prefers-color-scheme:dark){.switch input:checked{background:var(--accent)}}
+  .switch input:checked::after{left:23px}
+  .switch small{display:block;font-weight:400;color:var(--muted);font-size:12.5px}
+
+  .badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+  .badge{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--card);border-radius:8px;padding:6px 10px}
+  .badge::before{content:"● ";color:#65a30d}
+  .local{margin-left:auto;color:var(--muted);font-size:13px}
+  @media(max-width:640px){.local{margin-left:0}}
+
+  article{max-width:720px;margin:44px auto 0;padding:0 6px}
+  article h2{font-size:clamp(24px,4.5vw,34px);letter-spacing:-.02em;margin:38px 0 10px;line-height:1.15}
+  article p{color:var(--ink);font-size:16.5px;margin:0 0 14px}
+  article .muted{color:var(--muted)}
+  article ul{padding-left:20px;margin:0 0 14px}
+  article li{margin-bottom:8px;font-size:16px}
+  article code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;background:var(--card);padding:1px 6px;border-radius:6px}
+  footer{max-width:720px;margin:48px auto 0;padding:18px 6px 0;border-top:1px solid var(--line);
+    color:var(--muted);font-size:13.5px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main>
+  <section class="tool" id="tool" aria-label="Compresor sidechain">
+    <div class="strip"><span class="dot"></span><b>Compresor sidechain</b>
+      <span class="hint">Espacio = reproducir / pausa</span></div>
+    <div class="inner">
+      <h1>Compresor sidechain</h1>
+      <p class="sub">Un bombo agacha un pad, o tu voz agacha la música, en tiempo real
+        con un compresor que corre en un <code>AudioWorklet</code>.</p>
+
+      <div class="lcd" aria-live="polite">
+        <div class="lcd-top">
+          <span class="name">COMPRESOR SIDECHAIN</span>
+          <span class="tech" id="lcdTech">AUDIOWORKLET · — kHz</span>
+          <span class="state" id="lcdState">EN ESPERA</span>
+        </div>
+        <div class="lcd-msg" id="lcdMsg">Toca Reproducir: el bombo agacha el pad en cada golpe.</div>
+        <div class="meters">
+          <div class="meter"><label>Llave <output id="keyDb">−∞ dB</output></label>
+            <div class="bar"><i id="keyBar"></i></div></div>
+          <div class="meter"><label>Reducción <output id="grDb">0,0 dB</output></label>
+            <div class="bar gr"><i id="grBar"></i></div></div>
+          <div class="meter"><label>Salida <output id="outDb">−∞ dB</output></label>
+            <div class="bar"><i id="outBar"></i></div></div>
+        </div>
+        <canvas id="scope" width="1200" height="184" aria-label="Gráfico del nivel de la llave y la reducción de ganancia"></canvas>
+        <div class="scope-legend">
+          <span><b class="k-key">—</b> nivel de la llave (bombo / voz)</span>
+          <span><b class="k-gr">—</b> reducción de ganancia</span>
+        </div>
+      </div>
+
+      <div class="modes" role="group" aria-label="Modo">
+        <button class="mode" data-mode="bombo" aria-pressed="true">Bombo → Pad<small>el clásico pumping dance</small></button>
+        <button class="mode" data-mode="radio" aria-pressed="false">Voz → Música<small>ducking de radio, voz de verdad</small></button>
+        <button class="mode" data-mode="archivos" aria-pressed="false">Mis archivos<small>música y llave tuyas, en bucle</small></button>
+        <button class="mode" data-mode="micro" aria-pressed="false">Mi micrófono<small>habla y la música baja</small></button>
+      </div>
+      <p class="mode-note" id="modeNote">Demo: un bucle de bombo a cuatro por compás agacha un pad de acordes.</p>
+
+      <div class="files" id="filesBox">
+        <div class="filebox">
+          <b>1 · Pista principal</b>
+          <p id="mainFileName">La que se agacha: música, pad, base…</p>
+          <input type="file" id="mainFile" accept="audio/*" aria-label="Archivo de la pista principal">
+        </div>
+        <div class="filebox">
+          <b>2 · Señal llave</b>
+          <p id="keyFileName">La que manda: voz, bombo, locución…</p>
+          <input type="file" id="keyFile" accept="audio/*" aria-label="Archivo de la señal llave">
+        </div>
+      </div>
+
+      <div class="transport">
+        <button id="playBtn">▶&nbsp; Reproducir</button>
+        <button class="ghost" id="bypassBtn" aria-pressed="false" title="Escuchar sin compresor para comparar">Bypass A/B</button>
+        <button class="ghost" id="recBtn" title="Graba lo que suena y descarga un WAV">● Grabar salida</button>
+        <label class="vol">Volumen
+          <input type="range" id="masterVol" min="0" max="100" value="85" aria-label="Volumen general">
+        </label>
+      </div>
+
+      <div class="presets">
+        <span>Ajustes</span>
+        <button class="chip" data-preset="pumping">Pumping dance</button>
+        <button class="chip" data-preset="radio">Radio</button>
+        <button class="chip" data-preset="podcast">Podcast suave</button>
+        <button class="chip" data-preset="limitador">Limitador duro</button>
+        <button class="chip" data-preset="suave">Casi nada</button>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="ctl"><div class="row"><label for="threshold">Umbral</label><output id="thresholdOut"></output></div>
+            <input type="range" id="threshold" min="-60" max="0" step="0.5" value="-24">
+            <div class="help">Cuánto tiene que sonar la llave para que el compresor actúe. Más bajo = agacha más.</div></div>
+          <div class="ctl"><div class="row"><label for="ratio">Ratio</label><output id="ratioOut"></output></div>
+            <input type="range" id="ratio" min="1" max="20" step="0.1" value="5">
+            <div class="help">Con qué fuerza tira del nivel hacia abajo.</div></div>
+        </div>
+        <div class="card">
+          <div class="ctl"><div class="row"><label for="attack">Ataque</label><output id="attackOut"></output></div>
+            <input type="range" id="attack" min="0" max="1000" step="1" value="360">
+            <div class="help">Lo rápido que baja la ganancia cuando entra la llave.</div></div>
+          <div class="ctl"><div class="row"><label for="release">Liberación</label><output id="releaseOut"></output></div>
+            <input type="range" id="release" min="0" max="1000" step="1" value="576">
+            <div class="help">Lo rápido que vuelve a subir. Aquí vive el «respiro» del pumping.</div></div>
+        </div>
+        <div class="card">
+          <div class="ctl"><div class="row"><label for="gain">Ganancia</label><output id="gainOut"></output></div>
+            <input type="range" id="gain" min="-12" max="18" step="0.5" value="2">
+            <div class="help">Ganancia de compensación tras comprimir.</div></div>
+          <div class="ctl"><div class="row"><label for="mix">Mezcla</label><output id="mixOut"></output></div>
+            <input type="range" id="mix" min="0" max="100" step="1" value="100">
+            <div class="help">100 % = todo comprimido. Menos = mezcla con la señal seca.</div></div>
+        </div>
+        <div class="card">
+          <div class="ctl"><div class="row"><label for="knee">Rodilla</label><output id="kneeOut"></output></div>
+            <input type="range" id="knee" min="0" max="30" step="1" value="6">
+            <div class="help">Entrada suave alrededor del umbral. 0 = corte seco.</div></div>
+          <div class="ctl"><div class="row"><label for="keyLevel">Nivel de la llave</label><output id="keyLevelOut"></output></div>
+            <input type="range" id="keyLevel" min="-24" max="18" step="0.5" value="0">
+            <div class="help">Sube la llave para que agache más sin tocar el umbral.</div></div>
+        </div>
+        <div class="card">
+          <div class="ctl"><div class="row"><label for="mainLevel">Nivel principal</label><output id="mainLevelOut"></output></div>
+            <input type="range" id="mainLevel" min="-24" max="6" step="0.5" value="0">
+            <div class="help">Nivel del pad / la música antes del compresor.</div></div>
+          <div class="ctl"><div class="row"><label for="tempo">Tempo de la demo</label><output id="tempoOut"></output></div>
+            <input type="range" id="tempo" min="90" max="140" step="1" value="122">
+            <div class="help">Solo para el bombo y la música de las demos.</div></div>
+        </div>
+        <div class="card">
+          <div class="ctl"><div class="row"><label>Cómo probarlo</label><output></output></div>
+            <div class="help" style="font-size:13.5px;line-height:1.55">
+              1. Reproduce y mira la reducción: cada golpe de bombo hunde el pad.<br>
+              2. Apaga <b>Sidechain</b>: el pad se comprime a sí mismo y el pumping desaparece.<br>
+              3. Pulsa <b>Bypass A/B</b> para comparar con y sin compresor al instante.<br>
+              4. En modo radio, la voz agacha la música y al callar, la música respira.
+            </div></div>
+        </div>
+      </div>
+
+      <div class="toggles">
+        <label class="switch"><input type="checkbox" id="sidechainOn" checked>
+          <span>Sidechain<small>la llave manda; apagado, se comprime a sí mismo</small></span></label>
+        <label class="switch"><input type="checkbox" id="listenKey" checked>
+          <span>Escuchar la llave<small>oír el bombo / la voz además de agachar</small></span></label>
+        <label class="switch"><input type="checkbox" id="bypassOn">
+          <span>Bypass<small>la pista principal sin comprimir</small></span></label>
+      </div>
+
+      <div class="badges">
+        <span class="badge">AudioWorkletNode</span>
+        <span class="badge" id="srBadge">— kHz</span>
+        <span class="badge">2 entradas: señal + llave</span>
+        <span class="local">Todo se procesa en tu dispositivo: nada se sube a ningún servidor.</span>
+      </div>
+    </div>
+  </section>
+
+  <article>
+    <h2>Qué es el sidechain</h2>
+    <p>En un compresor normal, la señal se escucha a sí misma: si suena fuerte, se baja el
+      volumen. En un compresor <em>sidechain</em> quien manda es <strong>otra señal</strong>,
+      la «llave»: el nivel de la pista principal baja cuando la llave suena, aunque la
+      principal no cambie.</p>
+    <p>Es el truco de dos mundos que conoces bien. En la música dance, el bombo agacha el
+      pad en cada golpe y crea ese balanceo o <em>pumping</em>. En la radio, la voz del
+      locutor agacha la música de fondo para que se le entienda, y al callar, la música
+      vuelve a subir sola: el famoso <em>ducking</em>.</p>
+
+    <h2>Los controles, en cristiano</h2>
+    <ul>
+      <li><strong>Umbral y ratio:</strong> cuánto tiene que sonar la llave para que actúe, y con qué fuerza tira entonces del nivel.</li>
+      <li><strong>Ataque y liberación:</strong> lo rápido que cae la ganancia y lo rápido que vuelve. Una liberación corta y rítmica da pumping; una larga y suave da ducking de radio.</li>
+      <li><strong>Ganancia y mezcla:</strong> compensación de nivel tras comprimir, y mezcla entre la señal seca y la comprimida.</li>
+      <li><strong>Sidechain y bypass:</strong> que mande la llave o la propia señal, y escuchar sin compresor para comparar.</li>
+    </ul>
+
+    <h2>La tecnología</h2>
+    <p>La API de Web Audio no trae un compresor con entrada sidechain, así que este corre
+      dentro de un <code>AudioWorkletNode</code> propio, muestra a muestra, con dos entradas:
+      la señal a comprimir y la llave que manda. Si apagas el sidechain —o no hay nada en
+      la segunda entrada— la señal se hace de llave a sí misma, como un compresor de toda
+      la vida. La demo corre a la frecuencia de tu dispositivo (48&nbsp;kHz en el iPhone).</p>
+    <p class="muted">Consejo de auriculares: el pumping se oye de verdad con cascos y el
+      interruptor de silencio quitado. En modo micrófono, usa auriculares para que la
+      música no se cuele por el micro y se agache a sí misma.</p>
+  </article>
+
+  <footer>
+    <span>Compresor sidechain · bombo, voz, tus archivos o tu micrófono</span>
+    <span>Creado por © panchomira</span>
+  </footer>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmtDb = v => (v <= -59.5 ? "−∞ dB" : v.toFixed(1).replace(".", ",").replace("-", "−") + " dB");
+const db2lin = db => Math.pow(10, db / 20);
+
+/* ---------- estado ---------- */
+let mode = "bombo";            // bombo | radio | archivos | micro
+let ctx = null, worklet = null, mainGain, keyGain, keyListen, master, analyser;
+let playing = false, workletOk = false;
+let scheduler = null, nextBeat = 0, beatCount = 0, barCount = 0;
+let activeSources = new Set();
+let voiceBuffer = null, voiceTimer = null;
+let mainBuffer = null, keyBuffer = null, fileSources = [];
+let micStream = null, micSource = null;
+let recording = false, recChunks = [], recNode = null, recStart = 0, recTimer = null;
+const history = [];            // {key, gr} para el gráfico
+
+const modeNotes = {
+  bombo: "Demo: un bucle de bombo a cuatro por compás agacha un pad de acordes.",
+  radio: "Demo de radio: una voz de verdad habla y la música baja sola; al callar, vuelve a subir.",
+  archivos: "Elige tus dos archivos y suenan en bucle: la llave agacha la pista principal. Nada sale de tu dispositivo.",
+  micro: "La música de la demo suena de fondo y tu micrófono hace de llave: habla y baja. Mejor con auriculares."
+};
+const modeMsgs = {
+  bombo: "Sonando: el bombo agacha el pad en cada golpe.",
+  radio: "Sonando: la voz agacha la música. Fíjate al callar, cómo respira.",
+  archivos: "Sonando tus archivos en bucle.",
+  micro: "Micrófono abierto: habla y la música baja sola."
+};
+
+/* ---------- controles ---------- */
+const ctl = {};
+["threshold","ratio","attack","release","gain","mix","knee","keyLevel","mainLevel","tempo"]
+  .forEach(id => ctl[id] = $(id));
+// ataque/liberación en escala logarítmica (slider 0..1000)
+const attackMs  = () => Math.exp(Math.log(0.5) + (ctl.attack.value/1000)  * (Math.log(300)  - Math.log(0.5)));
+const releaseMs = () => Math.exp(Math.log(20)  + (ctl.release.value/1000) * (Math.log(1500) - Math.log(20)));
+const setAttack  = ms => ctl.attack.value  = Math.round(1000*(Math.log(ms)-Math.log(0.5))/(Math.log(300)-Math.log(0.5)));
+const setRelease = ms => ctl.release.value = Math.round(1000*(Math.log(ms)-Math.log(20))/(Math.log(1500)-Math.log(20)));
+
+function refreshLabels(){
+  $("thresholdOut").textContent = fmtDb(+ctl.threshold.value);
+  $("ratioOut").textContent = (+ctl.ratio.value).toFixed(1).replace(".",",") + " : 1";
+  $("attackOut").textContent = Math.round(attackMs()) + " ms";
+  $("releaseOut").textContent = Math.round(releaseMs()) + " ms";
+  $("gainOut").textContent = fmtDb(+ctl.gain.value);
+  $("mixOut").textContent = ctl.mix.value + " %";
+  $("kneeOut").textContent = ctl.knee.value + " dB";
+  $("keyLevelOut").textContent = fmtDb(+ctl.keyLevel.value);
+  $("mainLevelOut").textContent = fmtDb(+ctl.mainLevel.value);
+  $("tempoOut").textContent = ctl.tempo.value + " BPM";
+}
+function pushParams(){
+  refreshLabels();
+  if (!ctx) return;
+  if (keyGain)  keyGain.gain.setTargetAtTime(db2lin(+ctl.keyLevel.value), ctx.currentTime, 0.02);
+  if (mainGain) mainGain.gain.setTargetAtTime(db2lin(+ctl.mainLevel.value) * 0.9, ctx.currentTime, 0.02);
+  if (!worklet) return;
+  const p = worklet.parameters, t = ctx.currentTime;
+  const set = (n,v) => { const par = p.get(n); if (par) par.setTargetAtTime(v, t, 0.015); };
+  set("threshold", +ctl.threshold.value);
+  set("ratio", +ctl.ratio.value);
+  set("attack", attackMs());
+  set("release", releaseMs());
+  set("knee", +ctl.knee.value);
+  set("gain", +ctl.gain.value);
+  set("mix", +ctl.mix.value/100);
+  set("sidechain", $("sidechainOn").checked ? 1 : 0);
+  set("bypass", $("bypassOn").checked ? 1 : 0);
+}
+Object.values(ctl).forEach(el => el.addEventListener("input", pushParams));
+["sidechainOn","bypassOn"].forEach(id => $(id).addEventListener("change", () => {
+  pushParams(); syncBypassBtn();
+  if (id === "sidechainOn") setMsg($("sidechainOn").checked
+    ? "Sidechain activado: manda la llave."
+    : "Sidechain apagado: la pista se comprime a sí misma, como un compresor normal.");
+}));
+$("listenKey").addEventListener("change", () => {
+  if (keyListen && ctx) keyListen.gain.setTargetAtTime($("listenKey").checked ? 0.9 : 0, ctx.currentTime, 0.02);
+});
+$("masterVol").addEventListener("input", () => {
+  if (master && ctx) master.gain.setTargetAtTime($("masterVol").value/100, ctx.currentTime, 0.02);
+});
+function syncBypassBtn(){
+  $("bypassBtn").setAttribute("aria-pressed", $("bypassOn").checked ? "true" : "false");
+  $("bypassBtn").textContent = $("bypassOn").checked ? "Bypass: ON (sin comprimir)" : "Bypass A/B";
+}
+$("bypassBtn").addEventListener("click", () => {
+  $("bypassOn").checked = !$("bypassOn").checked;
+  pushParams(); syncBypassBtn();
+  setMsg($("bypassOn").checked ? "Bypass: escuchas la pista sin comprimir. Pulsa otra vez para comparar."
+                               : "Compresor en marcha otra vez. ¿Se nota la diferencia?");
+});
+
+/* ---------- presets ---------- */
+const presets = {
+  pumping:   {mode:"bombo", threshold:-24, ratio:5,  attack:5,  release:240, gain:2, mix:100, knee:6,  keyLevel:0},
+  radio:     {mode:"radio", threshold:-20, ratio:4,  attack:8,  release:450, gain:0, mix:100, knee:12, keyLevel:0},
+  podcast:   {threshold:-22, ratio:3,  attack:15, release:600, gain:1, mix:100, knee:18, keyLevel:0},
+  limitador: {threshold:-16, ratio:20, attack:1,  release:120, gain:4, mix:100, knee:0,  keyLevel:0},
+  suave:     {threshold:-20, ratio:2,  attack:30, release:800, gain:0, mix:70,  knee:24, keyLevel:0}
+};
+document.querySelectorAll("[data-preset]").forEach(btn => btn.addEventListener("click", () => {
+  const pr = presets[btn.dataset.preset];
+  ctl.threshold.value = pr.threshold; ctl.ratio.value = pr.ratio;
+  setAttack(pr.attack); setRelease(pr.release);
+  ctl.gain.value = pr.gain; ctl.mix.value = pr.mix; ctl.knee.value = pr.knee; ctl.keyLevel.value = pr.keyLevel;
+  $("sidechainOn").checked = true; $("bypassOn").checked = false; syncBypassBtn();
+  pushParams();
+  if (pr.mode && pr.mode !== mode) setMode(pr.mode);
+  setMsg("Ajuste «" + btn.textContent.trim() + "» aplicado" + (playing ? "." : ". Toca Reproducir."));
+}));
+
+/* ---------- modos ---------- */
+function setMode(m){
+  mode = m;
+  document.querySelectorAll(".mode").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.mode === m ? "true" : "false"));
+  $("modeNote").textContent = modeNotes[m];
+  $("filesBox").classList.toggle("show", m === "archivos");
+  if (m === "micro" && $("listenKey").checked){
+    $("listenKey").checked = false;
+    if (keyListen && ctx) keyListen.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+  }
+  if ((m === "bombo" || m === "radio") && !$("listenKey").checked){
+    $("listenKey").checked = true;
+    if (keyListen && ctx) keyListen.gain.setTargetAtTime(0.9, ctx.currentTime, 0.02);
+  }
+  if (playing) restartSources();
+  else setMsg(m === "archivos" ? "Elige los dos archivos y toca Reproducir."
+            : m === "micro" ? "Toca Reproducir y acepta el micrófono. Habla: la música baja."
+            : "Toca Reproducir.");
+}
+document.querySelectorAll(".mode").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+/* ---------- motor de audio ---------- */
+const workletCode = `
+class SidechainCompressor extends AudioWorkletProcessor {
+  static get parameterDescriptors(){ return [
+    {name:'threshold', defaultValue:-32, minValue:-60, maxValue:0},
+    {name:'ratio',     defaultValue:8,   minValue:1,   maxValue:20},
+    {name:'attack',    defaultValue:5,   minValue:0.1, maxValue:1000},
+    {name:'release',   defaultValue:240, minValue:5,   maxValue:3000},
+    {name:'knee',      defaultValue:6,   minValue:0,   maxValue:40},
+    {name:'gain',      defaultValue:0,   minValue:-24, maxValue:24},
+    {name:'mix',       defaultValue:1,   minValue:0,   maxValue:1},
+    {name:'sidechain', defaultValue:1,   minValue:0,   maxValue:1},
+    {name:'bypass',    defaultValue:0,   minValue:0,   maxValue:1}
+  ];}
+  constructor(){ super(); this.env = 0; this.count = 0; this.keyPeak = 0; this.outPeak = 0; this.gr = 0; }
+  process(inputs, outputs, params){
+    const main = inputs[0], keyIn = inputs[1], out = outputs[0];
+    if (!out.length) return true;
+    const frames = out[0].length;
+    const at = (arr,i) => arr.length > 1 ? arr[i] : arr[0];
+    for (let i = 0; i < frames; i++){
+      const useKey = at(params.sidechain,i) > 0.5 && keyIn && keyIn.length;
+      const src = useKey ? keyIn : main;
+      let peak = 0;
+      if (src) for (let c = 0; c < src.length; c++){
+        const v = Math.abs(src[c][i] || 0); if (v > peak) peak = v;
+      }
+      const atk = Math.exp(-1 / (Math.max(0.1, at(params.attack,i))  / 1000 * sampleRate));
+      const rel = Math.exp(-1 / (Math.max(5,   at(params.release,i)) / 1000 * sampleRate));
+      const coeff = peak > this.env ? atk : rel;
+      this.env = coeff * this.env + (1 - coeff) * peak;
+      const levelDb = 20 * Math.log10(this.env + 1e-9);
+      const thr = at(params.threshold,i), ratio = Math.max(1, at(params.ratio,i)), knee = at(params.knee,i);
+      const over = levelDb - thr;
+      let gr = 0;
+      if (knee > 0 && 2 * Math.abs(over) <= knee)
+        gr = (1/ratio - 1) * Math.pow(over + knee/2, 2) / (2 * knee);
+      else if (over > 0)
+        gr = (1/ratio - 1) * over;
+      this.gr = gr;
+      const wet = Math.pow(10, (gr + at(params.gain,i)) / 20);
+      const mix = at(params.mix,i), bypass = at(params.bypass,i) > 0.5;
+      for (let c = 0; c < out.length; c++){
+        const dry = main && main.length ? (main[Math.min(c, main.length-1)][i] || 0) : 0;
+        const v = bypass ? dry : dry * (1 - mix) + dry * wet * mix;
+        out[c][i] = v;
+        const av = Math.abs(v); if (av > this.outPeak) this.outPeak = av;
+      }
+      if (peak > this.keyPeak) this.keyPeak = peak;
+    }
+    this.count += frames;
+    if (this.count >= 1024){
+      this.port.postMessage({key: this.keyPeak, gr: this.gr, out: this.outPeak});
+      this.count = 0; this.keyPeak = 0; this.outPeak = 0;
+    }
+    return true;
+  }
+}
+registerProcessor('sidechain-compressor', SidechainCompressor);`;
+
+async function ensureCtx(){
+  if (ctx) return true;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC){ setMsg("Este navegador no soporta Web Audio."); return false; }
+  ctx = new AC({ latencyHint: "interactive" });
+  master = ctx.createGain(); master.gain.value = $("masterVol").value/100;
+  analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+  master.connect(analyser); analyser.connect(ctx.destination);
+  mainGain = ctx.createGain(); keyGain = ctx.createGain();
+  keyListen = ctx.createGain(); keyListen.gain.value = $("listenKey").checked ? 0.9 : 0;
+  keyListen.connect(master);
+  try {
+    const load = url => Promise.race([
+      ctx.audioWorklet.addModule(url),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("worklet-timeout")), 1500))
+    ]);
+    const t0 = Date.now();
+    try { await load("assets/sidechain-worklet.js"); }
+    catch (e1) {
+      if (Date.now() - t0 > 1400) throw e1; // colgado: al respaldo sin esperar más
+      await load(URL.createObjectURL(new Blob([workletCode], {type:"application/javascript"})));
+    }
+    worklet = new AudioWorkletNode(ctx, "sidechain-compressor", {
+      numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [2]
+    });
+    mainGain.connect(worklet, 0, 0);
+    keyGain.connect(worklet, 0, 1);
+    worklet.connect(master);
+    worklet.port.onmessage = e => onMeters(e.data);
+    workletOk = true;
+  } catch (err) {
+    // Respaldo sin worklet: ducking por ganancia desde el hilo principal.
+    workletOk = false;
+    const duck = ctx.createGain();
+    mainGain.connect(duck); duck.connect(master);
+    worklet = null; window.__duckGain = duck;
+    setMsg("Tu navegador no dejó cargar el AudioWorklet: uso el modo de respaldo.");
+    startFallbackDucking();
+  }
+  const khz = Math.round(ctx.sampleRate/100)/10;
+  $("lcdTech").textContent = (workletOk ? "AUDIOWORKLET" : "MODO RESPALDO") + " · " + String(khz).replace(".", ",") + " kHz";
+  $("srBadge").textContent = String(khz).replace(".", ",") + " kHz";
+  pushParams();
+  return true;
+}
+
+/* respaldo: mide la llave con un analizador y agacha una ganancia */
+function startFallbackDucking(){
+  const an = ctx.createAnalyser(); an.fftSize = 1024;
+  keyGain.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  let env = 0;
+  setInterval(() => {
+    if (!playing) return;
+    an.getFloatTimeDomainData(buf);
+    let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    const a = peak > env ? Math.exp(-16/Math.max(1, attackMs()))
+                         : Math.exp(-16/Math.max(20, releaseMs()));
+    env = a*env + (1-a)*peak;
+    const levelDb = 20*Math.log10(env + 1e-9);
+    const over = levelDb - (+ctl.threshold.value);
+    let gr = 0;
+    if ($("sidechainOn").checked && !$("bypassOn").checked && over > 0)
+      gr = (1/Math.max(1,+ctl.ratio.value) - 1) * over;
+    const wet = db2lin(gr + (+ctl.gain.value));
+    const mix = +ctl.mix.value/100;
+    if (window.__duckGain) window.__duckGain.gain.setTargetAtTime((1-mix) + wet*mix, ctx.currentTime, 0.01);
+    let outPeak = 0;
+    if (analyser){ analyser.getFloatTimeDomainData(buf);
+      for (const v of buf) outPeak = Math.max(outPeak, Math.abs(v)); }
+    onMeters({key: peak, gr: gr, out: outPeak});
+  }, 16);
+}
+
+/* ---------- medidores y gráfico ---------- */
+const scope = $("scope"), sctx = scope.getContext("2d");
+function onMeters(d){
+  const keyDb = 20*Math.log10(d.key + 1e-9);
+  const outDb = 20*Math.log10(d.out + 1e-9);
+  $("keyDb").textContent = fmtDb(Math.max(-60, keyDb));
+  $("grDb").textContent = d.gr.toFixed(1).replace(".", ",").replace("-", "−") + " dB";
+  $("outDb").textContent = fmtDb(Math.max(-60, outDb));
+  $("keyBar").style.width = Math.max(0, Math.min(100, (keyDb + 60)/60*100)) + "%";
+  $("grBar").style.width = Math.max(0, Math.min(100, -d.gr/24*100)) + "%";
+  $("outBar").style.width = Math.max(0, Math.min(100, (outDb + 60)/60*100)) + "%";
+  history.push({key: Math.max(-60, keyDb), gr: d.gr});
+  if (history.length > 260) history.shift();
+  drawScope();
+}
+function drawScope(){
+  const W = scope.width, H = scope.height;
+  sctx.clearRect(0,0,W,H);
+  sctx.strokeStyle = "rgba(214,211,200,.14)"; sctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++){ sctx.beginPath(); sctx.moveTo(0, H*i/4); sctx.lineTo(W, H*i/4); sctx.stroke(); }
+  if (history.length < 2) return;
+  const step = W / 259;
+  const line = (get, color, width) => {
+    sctx.strokeStyle = color; sctx.lineWidth = width; sctx.beginPath();
+    history.forEach((h,i) => {
+      const x = i*step, y = get(h);
+      i === 0 ? sctx.moveTo(x,y) : sctx.lineTo(x,y);
+    });
+    sctx.stroke();
+  };
+  line(h => H - ((h.key + 60)/60) * (H - 14) - 7, "#f5b301", 3);
+  line(h => 10 + Math.min(1, -h.gr/24) * (H - 24), "#f87171", 3);
+}
+drawScope();
+
+function setMsg(t){ $("lcdMsg").textContent = t; }
+function setState(on){
+  $("lcdState").textContent = on ? "EN MARCHA" : "EN ESPERA";
+  $("lcdState").classList.toggle("on", on);
+  $("playBtn").innerHTML = on ? "❚❚&nbsp; Pausa" : "▶&nbsp; Reproducir";
+}
+
+/* ---------- síntesis de la demo ---------- */
+const CHORDS = [ // La menor 7 · Fa maj7 · Do maj7 · Sol
+  {root: 55.00, notes: [110.00, 164.81, 261.63, 329.63]},
+  {root: 43.65, notes: [87.31, 174.61, 261.63, 329.63]},
+  {root: 65.41, notes: [130.81, 196.00, 261.63, 493.88]},
+  {root: 49.00, notes: [98.00, 196.00, 246.94, 293.66]}
+];
+function track(src){ activeSources.add(src); src.onended = () => activeSources.delete(src); return src; }
+
+function playKick(t){
+  const osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(155, t);
+  osc.frequency.exponentialRampToValueAtTime(46, t + 0.11);
+  g.gain.setValueAtTime(1.0, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+  osc.connect(g); g.connect(keyGain); g.connect(keyListen);
+  track(osc); osc.start(t); osc.stop(t + 0.32);
+}
+function playHat(t, open){
+  const len = open ? 0.18 : 0.05;
+  const buf = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2 - 1) * (1 - i/d.length);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7500;
+  const g = ctx.createGain(); g.gain.value = 0.10;
+  src.connect(hp); hp.connect(g); g.connect(mainGain);
+  track(src); src.start(t);
+}
+function playPad(chord, t, dur){
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1050; lp.Q.value = 0.4;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.16, t + Math.min(0.5, dur*0.3));
+  g.gain.setValueAtTime(0.16, t + dur - 0.25);
+  g.gain.linearRampToValueAtTime(0, t + dur + 0.15);
+  lp.connect(g); g.connect(mainGain);
+  chord.notes.forEach(f => [-6, 6].forEach(det => {
+    const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = det;
+    o.connect(lp); track(o); o.start(t); o.stop(t + dur + 0.2);
+  }));
+}
+function playBass(freq, t, dur){
+  const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+  o.type = "triangle"; o.frequency.value = freq * 2;
+  lp.type = "lowpass"; lp.frequency.value = 500;
+  g.gain.setValueAtTime(0.20, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(lp); lp.connect(g); g.connect(mainGain);
+  track(o); o.start(t); o.stop(t + dur + 0.05);
+}
+function playArp(freq, t){
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = "triangle"; o.frequency.value = freq * 2;
+  g.gain.setValueAtTime(0.07, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+  o.connect(g); g.connect(mainGain);
+  track(o); o.start(t); o.stop(t + 0.35);
+}
+
+/* planificador con anticipación */
+function startScheduler(kind){
+  stopScheduler();
+  beatCount = 0; barCount = 0;
+  nextBeat = ctx.currentTime + 0.08;
+  const tick = () => {
+    const spb = 60 / (+ctl.tempo.value);      // segundos por negra
+    while (nextBeat < ctx.currentTime + 0.16){
+      const beatInBar = beatCount % 4;
+      const chord = CHORDS[barCount % CHORDS.length];
+      if (beatInBar === 0) playPad(chord, nextBeat, spb * 4);
+      if (kind === "bombo"){
+        playKick(nextBeat);
+        playHat(nextBeat + spb/2, beatInBar === 3);
+        if (beatInBar % 2 === 0) playBass(chord.root, nextBeat, spb * 0.9);
+      } else { // música de radio: bajo y arpegio, sin bombo
+        if (beatInBar % 2 === 0) playBass(chord.root, nextBeat, spb * 1.6);
+        playArp(chord.notes[beatCount % chord.notes.length], nextBeat);
+        playArp(chord.notes[(beatCount + 2) % chord.notes.length], nextBeat + spb/2);
+      }
+      nextBeat += spb;
+      beatCount++;
+      if (beatCount % 4 === 0) barCount++;
+    }
+  };
+  tick();
+  scheduler = setInterval(tick, 40);
+}
+function stopScheduler(){ if (scheduler){ clearInterval(scheduler); scheduler = null; } }
+
+/* voz de la demo radio */
+async function loadVoice(){
+  if (voiceBuffer) return true;
+  try {
+    const res = await fetch("assets/voz-radio.mp3");
+    if (!res.ok) throw new Error(res.status);
+    voiceBuffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    return true;
+  } catch (e){ return false; }
+}
+function startVoiceLoop(){
+  stopVoiceLoop();
+  const playOnce = () => {
+    if (!playing || mode !== "radio" || !voiceBuffer) return;
+    const src = ctx.createBufferSource(); src.buffer = voiceBuffer;
+    const g = ctx.createGain(); g.gain.value = 0.75;
+    src.connect(g); g.connect(keyGain); g.connect(keyListen);
+    track(src); src.start();
+    voiceTimer = setTimeout(playOnce, (voiceBuffer.duration + 2.6) * 1000);
+  };
+  playOnce();
+}
+function stopVoiceLoop(){ if (voiceTimer){ clearTimeout(voiceTimer); voiceTimer = null; } }
+
+/* archivos del usuario */
+async function loadFile(input, which){
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!await ensureCtx()) return;
+  try {
+    const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+    if (which === "main"){ mainBuffer = buf; $("mainFileName").textContent = file.name + " · " + buf.duration.toFixed(1).replace(".",",") + " s en bucle"; }
+    else { keyBuffer = buf; $("keyFileName").textContent = file.name + " · " + buf.duration.toFixed(1).replace(".",",") + " s en bucle"; }
+    setMsg("Archivo cargado: " + file.name + (playing ? "" : ". Toca Reproducir."));
+    if (playing && mode === "archivos") restartSources();
+  } catch (e){
+    setMsg("No he podido leer ese archivo. Prueba con WAV, MP3, M4A u OGG.");
+  }
+}
+$("mainFile").addEventListener("change", e => loadFile(e.target, "main"));
+$("keyFile").addEventListener("change", e => loadFile(e.target, "key"));
+function startFileLoops(){
+  stopFileLoops();
+  const mk = (buf, dest, listen) => {
+    if (!buf) return;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    src.connect(dest); if (listen) src.connect(keyListen);
+    track(src); src.start(); fileSources.push(src);
+  };
+  mk(mainBuffer, mainGain, false);
+  mk(keyBuffer, keyGain, true);
+}
+function stopFileLoops(){
+  fileSources.forEach(s => { try { s.stop(); } catch(e){} });
+  fileSources = [];
+}
+
+/* micrófono */
+async function startMic(){
+  stopMic();
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
+  });
+  micSource = ctx.createMediaStreamSource(micStream);
+  const g = ctx.createGain(); g.gain.value = 1.4;
+  micSource.connect(g); g.connect(keyGain); g.connect(keyListen);
+  micSource.__gain = g;
+}
+function stopMic(){
+  if (micSource){ try { micSource.disconnect(); } catch(e){} micSource = null; }
+  if (micStream){ micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+}
+
+/* ---------- reproducir / pausa ---------- */
+function stopAllSources(){
+  stopScheduler(); stopVoiceLoop(); stopFileLoops(); stopMic();
+  activeSources.forEach(s => { try { s.stop(); } catch(e){} });
+  activeSources.clear();
+}
+async function startSources(){
+  if (mode === "bombo"){ startScheduler("bombo"); }
+  else if (mode === "radio"){
+    startScheduler("radio");
+    if (await loadVoice()) startVoiceLoop();
+    else setMsg("No he podido cargar la voz de la demo; la música suena sin llave. Prueba «Mis archivos» o el micrófono.");
+  }
+  else if (mode === "archivos"){
+    if (!mainBuffer && !keyBuffer) setMsg("Elige al menos un archivo: la pista principal y la llave.");
+    else if (!mainBuffer) setMsg("Falta la pista principal: solo suena la llave.");
+    else if (!keyBuffer) setMsg("Falta la señal llave: la música suena sin agacharse.");
+    startFileLoops();
+  }
+  else if (mode === "micro"){
+    startScheduler("radio");
+    try { await startMic(); }
+    catch (e){
+      setMsg("Sin permiso de micrófono no hay llave. Actívalo en el navegador y vuelve a darle a Reproducir.");
+      return false;
+    }
+  }
+  return true;
+}
+async function restartSources(){
+  stopAllSources();
+  if (await startSources()) setMsg(modeMsgs[mode]);
+}
+$("playBtn").addEventListener("click", async () => {
+  if (!playing){
+    playing = true; setState(true); setMsg("Arrancando el motor de audio…");
+    if (!await ensureCtx()){ playing = false; setState(false); return; }
+    await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 900))]);
+    if (await startSources()) setMsg(modeMsgs[mode]);
+    else { playing = false; setState(false); stopAllSources(); }
+  } else {
+    playing = false; setState(false);
+    stopAllSources();
+    if (recording) stopRecording(true);
+    setMsg("En pausa. Toca Reproducir para seguir.");
+    onMeters({key:0, gr:0, out:0});
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && !/INPUT|BUTTON|SELECT|TEXTAREA/.test(document.activeElement.tagName)){
+    e.preventDefault(); $("playBtn").click();
+  }
+});
+
+/* ---------- grabar la salida en WAV ---------- */
+function ensureRecorder(){
+  if (recNode || !ctx) return;
+  recNode = ctx.createScriptProcessor(4096, 2, 2);
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  master.connect(recNode); recNode.connect(mute); mute.connect(ctx.destination);
+  recNode.onaudioprocess = e => {
+    if (!recording) return;
+    recChunks.push([new Float32Array(e.inputBuffer.getChannelData(0)),
+                    new Float32Array(e.inputBuffer.getChannelData(1))]);
+  };
+}
+$("recBtn").addEventListener("click", async () => {
+  if (!recording){
+    if (!playing){ setMsg("Primero toca Reproducir: se graba lo que suena, tal cual lo oyes."); return; }
+    ensureRecorder();
+    recChunks = []; recording = true; recStart = Date.now();
+    $("recBtn").classList.add("recording");
+    const tickRec = () => {
+      const s = Math.floor((Date.now() - recStart)/1000);
+      $("recBtn").textContent = "■ Detener y descargar WAV · " +
+        Math.floor(s/60) + ":" + String(s%60).padStart(2,"0");
+      if (s >= 300) stopRecording(true);
+    };
+    tickRec(); recTimer = setInterval(tickRec, 500);
+    setMsg("Grabando la salida… pulsa Detener y se descarga el WAV.");
+  } else stopRecording(true);
+});
+function stopRecording(download){
+  if (!recording) return;
+  recording = false;
+  clearInterval(recTimer);
+  $("recBtn").classList.remove("recording");
+  $("recBtn").textContent = "● Grabar salida";
+  if (!download || !recChunks.length) return;
+  const len = recChunks.reduce((a,c) => a + c[0].length, 0);
+  const wav = encodeWav(recChunks, len, ctx.sampleRate);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([wav], {type:"audio/wav"}));
+  a.download = "sidechain-" + mode + ".wav";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setMsg("WAV descargado: " + (len/ctx.sampleRate).toFixed(1).replace(".",",") + " s a " +
+         Math.round(ctx.sampleRate/100)/10 + " kHz, tal cual sonaba.");
+}
+function encodeWav(chunks, len, sampleRate){
+  const buf = new ArrayBuffer(44 + len*4), v = new DataView(buf);
+  const wstr = (o,s) => { for (let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  wstr(0,"RIFF"); v.setUint32(4, 36 + len*4, true); wstr(8,"WAVEfmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,2,true);
+  v.setUint32(24,sampleRate,true); v.setUint32(28,sampleRate*4,true);
+  v.setUint16(32,4,true); v.setUint16(34,16,true); wstr(36,"data");
+  v.setUint32(40, len*4, true);
+  let o = 44;
+  for (const [l,r] of chunks) for (let i = 0; i < l.length; i++){
+    v.setInt16(o, Math.max(-1, Math.min(1, l[i])) * 32767, true);
+    v.setInt16(o+2, Math.max(-1, Math.min(1, r[i])) * 32767, true);
+    o += 4;
+  }
+  return buf;
+}
+
+refreshLabels(); syncBypassBtn();
+</script>
+</body>
+</html>
