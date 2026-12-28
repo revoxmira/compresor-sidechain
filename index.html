@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Compresor sidechain · panchomira</title>
 <meta name="description" content="Compresor sidechain en tiempo real: bombo que agacha el pad, voz que agacha la música, tus archivos y tu micrófono, todo en tu dispositivo.">
+<link rel="canonical" href="https://sidechain.panchomira.es/">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -83,15 +84,18 @@
   .files.show{display:grid}
   @media(max-width:560px){.files{grid-template-columns:1fr}}
   .filebox{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px}
+  .filebox.drag{border-color:var(--accent);border-style:solid}
   .filebox b{font-size:14px}
-  .filebox p{margin:2px 0 8px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-  .filebox input{width:100%;font-size:13px;color:var(--muted)}
-  .filebtn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:12px;
-    border-radius:10px;background:linear-gradient(180deg,#c75b06,var(--accent2));color:var(--accent-ink);
-    font-weight:700;font-size:16px;cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent}
-  .filebtn:active{transform:translateY(1px)}
-  .filebox input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
-  .files-help{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px}
+  .filebox p{margin:2px 0 10px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+  .filebox p.ok{color:var(--ink);font-weight:600}
+  .pickbtn{display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;
+    font-weight:700;font-size:15px;text-align:center;min-height:52px;padding:12px 14px;
+    background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:12px;
+    -webkit-tap-highlight-color:transparent;user-select:none}
+  .pickbtn:active{background:var(--card2)}
+  .pickbtn.loading{opacity:.6;pointer-events:none}
+  .sr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .files-help{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:1.55}
 
   .transport{display:flex;gap:10px;align-items:stretch;margin:18px 0 4px;flex-wrap:wrap}
   #playBtn{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:700;font-size:17px;
@@ -196,19 +200,28 @@
       <p class="mode-note" id="modeNote">Demo: un bucle de bombo a cuatro por compás agacha un pad de acordes.</p>
 
       <div class="files" id="filesBox">
-        <div class="filebox">
+        <div class="filebox" id="mainBox">
           <b>1 · Pista principal</b>
           <p id="mainFileName">La que se agacha: música, pad, base…</p>
-          <label class="filebtn" for="mainFile">📁 Elegir de mi biblioteca</label>
-          <input type="file" id="mainFile" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.wave,.aif,.aiff,.flac,.ogg,.opus,.caf,.mp4,.mov,.m4v" aria-label="Archivo de la pista principal">
+          <label class="pickbtn" id="mainPick" for="mainFile">📂 Elegir de mi biblioteca</label>
+          <input class="sr-file" type="file" id="mainFile"
+            accept="audio/*,.mp3,.m4a,.aac,.wav,.wave,.aiff,.aif,.caf,.ogg,.oga,.opus,.flac,.amr,.wma,.mka,.mp2,.3gp"
+            aria-label="Archivo de la pista principal">
         </div>
-        <div class="filebox">
+        <div class="filebox" id="keyBox">
           <b>2 · Señal llave</b>
           <p id="keyFileName">La que manda: voz, bombo, locución…</p>
-          <label class="filebtn" for="keyFile">📁 Elegir de mi biblioteca</label>
-          <input type="file" id="keyFile" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.wave,.aif,.aiff,.flac,.ogg,.opus,.caf,.mp4,.mov,.m4v" aria-label="Archivo de la señal llave">
+          <label class="pickbtn" id="keyPick" for="keyFile">📂 Elegir de mi biblioteca</label>
+          <input class="sr-file" type="file" id="keyFile"
+            accept="audio/*,.mp3,.m4a,.aac,.wav,.wave,.aiff,.aif,.caf,.ogg,.oga,.opus,.flac,.amr,.wma,.mka,.mp2,.3gp"
+            aria-label="Archivo de la señal llave">
         </div>
-        <p class="files-help">En el iPhone puedes elegir desde Archivos, iCloud o tu biblioteca de fotos/vídeos (se usa su audio). Las canciones protegidas de Apple Music no se pueden cargar: usa un MP3, M4A o WAV tuyo.</p>
+        <p class="files-help">En el iPhone se eligen desde <b>Archivos</b> (iCloud Drive o «En mi
+          iPhone»): MP3, M4A, WAV, AAC… Las canciones de la app Música / Apple Music no se
+          pueden abrir desde el navegador; guarda antes el archivo en Archivos y elígelo aquí.
+          En el ordenador también puedes arrastrar el archivo encima de cada caja.
+          Si no se oye por el altavoz del iPhone, quita el interruptor de silencio,
+          sube el volumen y toca <b>Reproducir</b> otra vez.</p>
       </div>
 
       <div class="transport">
@@ -349,6 +362,7 @@ let scheduler = null, nextBeat = 0, beatCount = 0, barCount = 0;
 let activeSources = new Set();
 let voiceBuffer = null, voiceTimer = null;
 let mainBuffer = null, keyBuffer = null, fileSources = [];
+let mainBoost = 1, keyBoost = 1;   // refuerzo si el archivo viene muy flojo
 let micStream = null, micSource = null;
 let recording = false, recChunks = [], recNode = null, recStart = 0, recTimer = null;
 const history = [];            // {key, gr} para el gráfico
@@ -356,7 +370,7 @@ const history = [];            // {key, gr} para el gráfico
 const modeNotes = {
   bombo: "Demo: un bucle de bombo a cuatro por compás agacha un pad de acordes.",
   radio: "Demo de radio: una voz de verdad habla y la música baja sola; al callar, vuelve a subir.",
-  archivos: "Elige tus dos archivos y suenan en bucle: la llave agacha la pista principal. Nada sale de tu dispositivo.",
+  archivos: "Toca «Elegir de mi biblioteca» en cada caja y suenan en bucle: la llave agacha la pista principal. Nada sale de tu dispositivo.",
   micro: "La música de la demo suena de fondo y tu micrófono hace de llave: habla y baja. Mejor con auriculares."
 };
 const modeMsgs = {
@@ -452,6 +466,7 @@ document.querySelectorAll("[data-preset]").forEach(btn => btn.addEventListener("
 /* ---------- modos ---------- */
 function setMode(m){
   mode = m;
+  unlockAudioSync();   // dentro del toque: en iOS es cuando se puede despertar
   document.querySelectorAll(".mode").forEach(b =>
     b.setAttribute("aria-pressed", b.dataset.mode === m ? "true" : "false"));
   $("modeNote").textContent = modeNotes[m];
@@ -531,11 +546,59 @@ class SidechainCompressor extends AudioWorkletProcessor {
 }
 registerProcessor('sidechain-compressor', SidechainCompressor);`;
 
+/* iOS: sin esto, tras abrir el selector de Archivos el contexto queda
+   «interrupted»/suspendido y no sale nada por el altavoz, y el interruptor
+   de silencio puede enmudecer Web Audio. «playback» pide altavoz y salta
+   el interruptor de silencio; el micrófono necesita «play-and-record». */
+function setAudioSession(){
+  try {
+    if (navigator.audioSession)
+      navigator.audioSession.type = mode === "micro" ? "play-and-record" : "playback";
+  } catch (e){}
+}
+/* Debe llamarse SÍNCRONO dentro del toque: si resume() va tras un await,
+   Safari ya no lo considera gesto del usuario y deja el audio en pausa. */
+function unlockAudioSync(){
+  setAudioSession();
+  if (!ctx) return;
+  try {
+    if (ctx.state !== "running"){
+      const p = ctx.resume();
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e){}
+  try {  // buffer mudo de 1 muestra: el desbloqueo clásico de iOS
+    const s = ctx.createBufferSource();
+    s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    s.connect(ctx.destination);
+    s.start(0);
+  } catch (e){}
+}
+function resumeCtx(){
+  if (!ctx || ctx.state === "running") return Promise.resolve();
+  unlockAudioSync();
+  return Promise.race([
+    Promise.resolve(ctx.resume()).catch(() => {}),
+    new Promise(r => setTimeout(r, 900))
+  ]);
+}
+
 async function ensureCtx(){
   if (ctx) return true;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC){ setMsg("Este navegador no soporta Web Audio."); return false; }
+  setAudioSession();
   ctx = new AC({ latencyHint: "interactive" });
+  unlockAudioSync();   // aún dentro del toque que llamó: antes de cualquier await
+  ctx.onstatechange = () => {
+    if (!ctx) return;
+    if (playing && ctx.state !== "running")
+      setMsg("iOS ha pausado el audio (selector de archivos, llamada…). " +
+             "Toca Reproducir otra vez y sale por el altavoz.");
+    else if (playing && ctx.state === "running" &&
+             $("lcdMsg").textContent.startsWith("iOS ha pausado"))
+      setMsg(modeMsgs[mode]);
+  };
   master = ctx.createGain(); master.gain.value = $("masterVol").value/100;
   analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
   master.connect(analyser); analyser.connect(ctx.destination);
@@ -763,54 +826,111 @@ function startVoiceLoop(){
 function stopVoiceLoop(){ if (voiceTimer){ clearTimeout(voiceTimer); voiceTimer = null; } }
 
 /* archivos del usuario */
-function readFileBuffer(file){
+function readArrayBuffer(file){
   if (file.arrayBuffer) return file.arrayBuffer();
   return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-    r.readAsArrayBuffer(file);
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = () => reject(fr.error);
+    fr.readAsArrayBuffer(file);
   });
 }
-function decodeBuffer(data){
+function decodeBuffer(ab){
+  // Sin crear todavía el contexto de reproducción: así cargar no depende
+  // de que el AudioWorklet arranque, y en el iPhone no se queda colgado.
+  const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ac = ctx || (AC ? new AC(1, 1, 48000) : null);
+  if (!ac) return Promise.reject(new Error("sin Web Audio"));
   return new Promise((resolve, reject) => {
     let done = false;
     const ok = b => { if (!done){ done = true; resolve(b); } };
-    const ko = e => { if (!done){ done = true; reject(e); } };
+    const bad = e => { if (!done){ done = true; reject(e || new Error("decode")); } };
     try {
-      const p = ctx.decodeAudioData(data, ok, ko);
-      if (p && p.then) p.then(ok, ko);
-    } catch (e){ ko(e); }
+      const p = ac.decodeAudioData(ab, ok, bad);   // Safari viejo: callbacks
+      if (p && p.then) p.then(ok, bad);            // resto: promesa
+    } catch (e){ bad(e); }
   });
 }
-async function loadFile(input, which){
-  const file = input.files && input.files[0];
-  input.value = ""; // permite volver a elegir el mismo archivo
+async function loadFileObj(file, which){
   if (!file) return;
+  const nameEl = $(which === "main" ? "mainFileName" : "keyFileName");
+  const pickEl = $(which === "main" ? "mainPick" : "keyPick");
+  pickEl.classList.add("loading");
+  pickEl.textContent = "⏳ Cargando…";
   setMsg("Cargando «" + file.name + "»…");
-  if (!await ensureCtx()) return;
   try {
-    const buf = await decodeBuffer(await readFileBuffer(file));
-    if (which === "main"){ mainBuffer = buf; $("mainFileName").textContent = file.name + " · " + buf.duration.toFixed(1).replace(".",",") + " s en bucle"; }
-    else { keyBuffer = buf; $("keyFileName").textContent = file.name + " · " + buf.duration.toFixed(1).replace(".",",") + " s en bucle"; }
-    setMsg("Archivo cargado: " + file.name + (playing ? "" : ". Toca Reproducir."));
+    const buf = await decodeBuffer(await readArrayBuffer(file));
+    // Un archivo grabado muy flojo apenas se oye por el altavoz del iPhone:
+    // si su pico es bajo, se refuerza al reproducir (los normales no se tocan).
+    let peak = 0;
+    for (let c = 0; c < buf.numberOfChannels; c++){
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < d.length; i += 16){
+        const v = Math.abs(d[i]); if (v > peak) peak = v;
+      }
+    }
+    const boost = peak > 0.0005 && peak < 0.2 ? Math.min(6, 0.6 / peak) : 1;
+    if (which === "main"){ mainBuffer = buf; mainBoost = boost; }
+    else { keyBuffer = buf; keyBoost = boost; }
+    nameEl.textContent = "✓ " + file.name + " · " +
+      buf.duration.toFixed(1).replace(".", ",") + " s en bucle" +
+      (boost > 1.05 ? " · nivel reforzado" : "") +
+      (peak <= 0.0005 ? " · ¡parece estar en silencio!" : "");
+    nameEl.classList.add("ok");
+    pickEl.textContent = "📂 Cambiar archivo";
+    const falta = which === "main" ? !keyBuffer : !mainBuffer;
+    setMsg("Archivo cargado: " + file.name +
+      (playing ? "." : falta ? ". Ahora elige el otro y toca Reproducir."
+                              : ". Los dos listos: toca Reproducir."));
     if (playing && mode === "archivos") restartSources();
   } catch (e){
-    setMsg("No he podido leer «" + file.name + "». Prueba con un MP3, M4A o WAV tuyo (las canciones de Apple Music están protegidas).");
+    pickEl.textContent = "📂 Elegir de mi biblioteca";
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (["ogg","oga","opus","flac","wma","amr","mka"].includes(ext))
+      setMsg("El iPhone no sabe abrir ." + ext.toUpperCase() + " en el navegador. " +
+             "Pásalo antes a MP3 o M4A (tu Convertidor de audio lo hace) y vuelve a elegirlo.");
+    else
+      setMsg("No he podido leer «" + file.name + "». Prueba con MP3, M4A, WAV o AAC " +
+             "guardado en Archivos.");
+  } finally {
+    pickEl.classList.remove("loading");
   }
 }
-$("mainFile").addEventListener("change", e => loadFile(e.target, "main"));
-$("keyFile").addEventListener("change", e => loadFile(e.target, "key"));
+function handlePick(input, which){
+  const file = input.files && input.files[0];
+  input.value = "";   // permite volver a elegir el mismo archivo si hace falta
+  loadFileObj(file, which);
+}
+$("mainFile").addEventListener("change", e => handlePick(e.target, "main"));
+$("keyFile").addEventListener("change", e => handlePick(e.target, "key"));
+[["mainBox","main"],["keyBox","key"]].forEach(([boxId, which]) => {
+  const box = $(boxId);
+  ["dragenter","dragover"].forEach(ev => box.addEventListener(ev, e => {
+    e.preventDefault(); box.classList.add("drag");
+  }));
+  ["dragleave","drop"].forEach(ev => box.addEventListener(ev, e => {
+    e.preventDefault(); box.classList.remove("drag");
+  }));
+  box.addEventListener("drop", e => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadFileObj(f, which);
+  });
+});
 function startFileLoops(){
   stopFileLoops();
-  const mk = (buf, dest, listen) => {
+  const mk = (buf, dest, listen, boost) => {
     if (!buf) return;
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-    src.connect(dest); if (listen) src.connect(keyListen);
+    let out = src;
+    if (boost && boost !== 1){
+      const g = ctx.createGain(); g.gain.value = boost;
+      src.connect(g); out = g;
+    }
+    out.connect(dest); if (listen) out.connect(keyListen);
     track(src); src.start(); fileSources.push(src);
   };
-  mk(mainBuffer, mainGain, false);
-  mk(keyBuffer, keyGain, true);
+  mk(mainBuffer, mainGain, false, mainBoost);
+  mk(keyBuffer, keyGain, true, keyBoost);
 }
 function stopFileLoops(){
   fileSources.forEach(s => { try { s.stop(); } catch(e){} });
@@ -820,6 +940,7 @@ function stopFileLoops(){
 /* micrófono */
 async function startMic(){
   stopMic();
+  setAudioSession();   // play-and-record mientras el micro está abierto
   micStream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
   });
@@ -831,6 +952,7 @@ async function startMic(){
 function stopMic(){
   if (micSource){ try { micSource.disconnect(); } catch(e){} micSource = null; }
   if (micStream){ micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (mode !== "micro") setAudioSession();   // de vuelta al altavoz
 }
 
 /* ---------- reproducir / pausa ---------- */
@@ -864,15 +986,31 @@ async function startSources(){
 }
 async function restartSources(){
   stopAllSources();
-  if (await startSources()) setMsg(modeMsgs[mode]);
+  await resumeCtx();   // el selector de archivos suele dejarlo interrumpido
+  if (await startSources())
+    setMsg(ctx && ctx.state !== "running"
+      ? "iOS ha pausado el audio. Toca Reproducir otra vez y sale por el altavoz."
+      : modeMsgs[mode]);
 }
-$("playBtn").addEventListener("click", async () => {
+$("playBtn").addEventListener("click", () => {
+  unlockAudioSync();   // síncrono en el toque, antes de cualquier await
+  if (playing && ctx && ctx.state !== "running"){
+    // Sonaba pero iOS lo pausó (p. ej. al elegir archivos): este toque
+    // lo despierta en vez de pausar, que era lo que dejaba todo mudo.
+    setMsg("Despertando el audio…");
+    restartSources();
+    return;
+  }
   if (!playing){
     playing = true; setState(true); setMsg("Arrancando el motor de audio…");
-    if (!await ensureCtx()){ playing = false; setState(false); return; }
-    await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 900))]);
-    if (await startSources()) setMsg(modeMsgs[mode]);
-    else { playing = false; setState(false); stopAllSources(); }
+    (async () => {
+      if (!await ensureCtx()){ playing = false; setState(false); return; }
+      await resumeCtx();
+      if (await startSources())
+        setMsg(ctx.state === "running" ? modeMsgs[mode]
+          : "iOS ha pausado el audio. Toca Reproducir otra vez y sale por el altavoz.");
+      else { playing = false; setState(false); stopAllSources(); }
+    })();
   } else {
     playing = false; setState(false);
     stopAllSources();
@@ -880,6 +1018,18 @@ $("playBtn").addEventListener("click", async () => {
     setMsg("En pausa. Toca Reproducir para seguir.");
     onMeters({key:0, gr:0, out:0});
   }
+});
+/* Cualquier toque despierta el audio si iOS lo interrumpió sonando,
+   y elegir archivo también cuenta como gesto para desbloquearlo. */
+document.addEventListener("pointerdown", e => {
+  if (playing && ctx && ctx.state !== "running" && e.target !== $("playBtn"))
+    unlockAudioSync();
+}, true);
+["mainPick", "keyPick"].forEach(id =>
+  $(id).addEventListener("click", unlockAudioSync));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && playing && ctx && ctx.state !== "running")
+    resumeCtx();
 });
 document.addEventListener("keydown", e => {
   if (e.code === "Space" && !/INPUT|BUTTON|SELECT|TEXTAREA/.test(document.activeElement.tagName)){
