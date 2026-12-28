@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "sidechain.zip"
+      - "sidechain-arreglado.zip"
       - ".github/workflows/descomprimir.yml"
   workflow_dispatch:
 
@@ -22,18 +23,24 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Descomprimir sidechain.zip en la raíz
+      - name: Descomprimir el zip en la raíz
         run: |
           set -euo pipefail
-          if [ ! -f sidechain.zip ]; then
-            echo "No existe sidechain.zip; nada que descomprimir."
+          zip=""
+          for candidate in sidechain-arreglado.zip sidechain.zip; do
+            if [ -f "$candidate" ]; then
+              zip="$candidate"
+              break
+            fi
+          done
+          if [ -z "$zip" ]; then
+            echo "No existe ningún zip; nada que hacer."
             exit 0
           fi
+          echo "Descomprimiendo $zip"
           tmp="$(mktemp -d)"
-          unzip -o sidechain.zip -d "$tmp"
-          # Si el zip contiene una única carpeta raíz con index.html, sube su contenido.
+          unzip -o "$zip" -d "$tmp"
           if [ ! -f "$tmp/index.html" ]; then
-            entries=("$tmp"/* "$tmp"/.[!.]*)
             shopt -s nullglob
             entries=("$tmp"/*)
             if [ "${#entries[@]}" -eq 1 ] && [ -d "${entries[0]}" ] && [ -f "${entries[0]}/index.html" ]; then
@@ -41,11 +48,10 @@ jobs:
             fi
           fi
           cp -a "$tmp"/. ./
-          rm -f sidechain.zip
-          # Conserva el dominio personalizado de GitHub Pages.
+          rm -f "$zip"
           printf 'sidechain.panchomira.es\n' > CNAME
 
-      - name: Confirmar archivos descomprimidos
+      - name: Confirmar cambios
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -53,6 +59,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "Sin cambios."
           else
-            git commit -m "Descomprimir sidechain.zip en la raíz"
+            git commit -m "Descomprimir el zip en la raíz"
             git push
           fi
