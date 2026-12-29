@@ -194,7 +194,7 @@
       <div class="modes" role="group" aria-label="Modo">
         <button class="mode" data-mode="bombo" aria-pressed="true">Bombo → Pad<small>el clásico pumping dance</small></button>
         <button class="mode" data-mode="radio" aria-pressed="false">Voz → Música<small>ducking de radio, voz de verdad</small></button>
-        <button class="mode" data-mode="archivos" aria-pressed="false">Mis archivos<small>música y llave tuyas, en bucle</small></button>
+        <button class="mode" data-mode="archivos" aria-pressed="false">Mis archivos<small>la llave suena una vez, sin bucle</small></button>
         <button class="mode" data-mode="micro" aria-pressed="false">Mi micrófono<small>habla y la música baja</small></button>
       </div>
       <p class="mode-note" id="modeNote">Demo: un bucle de bombo a cuatro por compás agacha un pad de acordes.</p>
@@ -202,7 +202,7 @@
       <div class="files" id="filesBox">
         <div class="filebox" id="mainBox">
           <b>1 · Pista principal</b>
-          <p id="mainFileName">La que se agacha: música, pad, base…</p>
+          <p id="mainFileName">La que se agacha: música, pad, base… Suena en bucle.</p>
           <label class="pickbtn" id="mainPick" for="mainFile">📂 Elegir de mi biblioteca</label>
           <input class="sr-file" type="file" id="mainFile"
             accept="audio/*,.mp3,.m4a,.aac,.wav,.wave,.aiff,.aif,.caf,.ogg,.oga,.opus,.flac,.amr,.wma,.mka,.mp2,.3gp"
@@ -210,7 +210,7 @@
         </div>
         <div class="filebox" id="keyBox">
           <b>2 · Señal llave</b>
-          <p id="keyFileName">La que manda: voz, bombo, locución…</p>
+          <p id="keyFileName">La que manda: voz, bombo, locución… Suena una sola vez, sin bucle.</p>
           <label class="pickbtn" id="keyPick" for="keyFile">📂 Elegir de mi biblioteca</label>
           <input class="sr-file" type="file" id="keyFile"
             accept="audio/*,.mp3,.m4a,.aac,.wav,.wave,.aiff,.aif,.caf,.ogg,.oga,.opus,.flac,.amr,.wma,.mka,.mp2,.3gp"
@@ -361,7 +361,7 @@ let playing = false, workletOk = false;
 let scheduler = null, nextBeat = 0, beatCount = 0, barCount = 0;
 let activeSources = new Set();
 let voiceBuffer = null, voiceTimer = null;
-let mainBuffer = null, keyBuffer = null, fileSources = [];
+let mainBuffer = null, keyBuffer = null, fileSources = [], filePlaybackId = 0;
 let mainBoost = 1, keyBoost = 1;   // refuerzo si el archivo viene muy flojo
 let micStream = null, micSource = null;
 let recording = false, recChunks = [], recNode = null, recStart = 0, recTimer = null;
@@ -370,13 +370,13 @@ const history = [];            // {key, gr} para el gráfico
 const modeNotes = {
   bombo: "Demo: un bucle de bombo a cuatro por compás agacha un pad de acordes.",
   radio: "Demo de radio: una voz de verdad habla y la música baja sola; al callar, vuelve a subir.",
-  archivos: "Toca «Elegir de mi biblioteca» en cada caja y suenan en bucle: la llave agacha la pista principal. Nada sale de tu dispositivo.",
+  archivos: "Toca «Elegir de mi biblioteca» en cada caja: la pista principal suena en bucle y la llave una sola vez, sin bucle, agachándola. Nada sale de tu dispositivo.",
   micro: "La música de la demo suena de fondo y tu micrófono hace de llave: habla y baja. Mejor con auriculares."
 };
 const modeMsgs = {
   bombo: "Sonando: el bombo agacha el pad en cada golpe.",
   radio: "Sonando: la voz agacha la música. Fíjate al callar, cómo respira.",
-  archivos: "Sonando tus archivos en bucle.",
+  archivos: "Sonando tus archivos: la llave una sola vez, sin bucle.",
   micro: "Micrófono abierto: habla y la música baja sola."
 };
 
@@ -873,7 +873,8 @@ async function loadFileObj(file, which){
     if (which === "main"){ mainBuffer = buf; mainBoost = boost; }
     else { keyBuffer = buf; keyBoost = boost; }
     nameEl.textContent = "✓ " + file.name + " · " +
-      buf.duration.toFixed(1).replace(".", ",") + " s en bucle" +
+      buf.duration.toFixed(1).replace(".", ",") + " s" +
+      (which === "main" ? " en bucle" : ", una vez sin bucle") +
       (boost > 1.05 ? " · nivel reforzado" : "") +
       (peak <= 0.0005 ? " · ¡parece estar en silencio!" : "");
     nameEl.classList.add("ok");
@@ -918,21 +919,31 @@ $("keyFile").addEventListener("change", e => handlePick(e.target, "key"));
 });
 function startFileLoops(){
   stopFileLoops();
-  const mk = (buf, dest, listen, boost) => {
+  const run = ++filePlaybackId;
+  const mk = (buf, dest, listen, boost, loop, onEnded) => {
     if (!buf) return;
-    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = loop;
     let out = src;
     if (boost && boost !== 1){
       const g = ctx.createGain(); g.gain.value = boost;
       src.connect(g); out = g;
     }
     out.connect(dest); if (listen) out.connect(keyListen);
-    track(src); src.start(); fileSources.push(src);
+    track(src);
+    if (onEnded) src.onended = () => { activeSources.delete(src); onEnded(); };
+    src.start(); fileSources.push(src);
   };
-  mk(mainBuffer, mainGain, false, mainBoost);
-  mk(keyBuffer, keyGain, true, keyBoost);
+  mk(mainBuffer, mainGain, false, mainBoost, true);
+  // La llave suena una sola vez: al terminar no se repite.
+  mk(keyBuffer, keyGain, true, keyBoost, false, () => {
+    if (!playing || mode !== "archivos" || run !== filePlaybackId) return;
+    setMsg(mainBuffer
+      ? "La llave ha terminado y no se repite. La pista principal sigue en bucle; pulsa Pausa y Reproducir para oír la llave otra vez."
+      : "La llave ha terminado y no se repite. Pulsa Pausa y Reproducir para oírla otra vez.");
+  });
 }
 function stopFileLoops(){
+  filePlaybackId++;   // invalida el aviso de fin de la reproducción anterior
   fileSources.forEach(s => { try { s.stop(); } catch(e){} });
   fileSources = [];
 }
