@@ -6,6 +6,7 @@ on:
     paths:
       - "sidechain.zip"
       - "sidechain-arreglado.zip"
+      - "sidechain-sin-bucle.zip"
       - ".github/workflows/descomprimir.yml"
   workflow_dispatch:
 
@@ -27,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           zip=""
-          for candidate in sidechain-arreglado.zip sidechain.zip; do
+          for candidate in sidechain-sin-bucle.zip; do
             if [ -f "$candidate" ]; then
               zip="$candidate"
               break
